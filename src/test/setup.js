@@ -1,47 +1,40 @@
-// ═══════════════════════════════════════════════════════════════
-// SISO OcupaSalud — Setup de Tests
-// FASE 4 — ETAPA N
-// ═══════════════════════════════════════════════════════════════
-
+import '@testing-library/jest-dom';
 import { vi } from 'vitest';
 
 // Mock localStorage
 const localStorageMock = (() => {
   let store = {};
   return {
-    getItem: (key) => store[key] ?? null,
-    setItem: (key, value) => { store[key] = String(value); },
-    removeItem: (key) => { delete store[key]; },
+    getItem: (k) => store[k] ?? null,
+    setItem: (k, v) => { store[k] = String(v); },
+    removeItem: (k) => { delete store[k]; },
     clear: () => { store = {}; },
-    get length() { return Object.keys(store).length; },
-    key: (index) => Object.keys(store)[index] || null,
   };
 })();
-
-Object.defineProperty(window, 'localStorage', { value: localStorageMock });
+Object.defineProperty(globalThis, 'localStorage', { value: localStorageMock });
 
 // Mock sessionStorage
 const sessionStorageMock = (() => {
   let store = {};
   return {
-    getItem: (key) => store[key] ?? null,
-    setItem: (key, value) => { store[key] = String(value); },
-    removeItem: (key) => { delete store[key]; },
+    getItem: (k) => store[k] ?? null,
+    setItem: (k, v) => { store[k] = String(v); },
+    removeItem: (k) => { delete store[k]; },
     clear: () => { store = {}; },
-    get length() { return Object.keys(store).length; },
-    key: (index) => Object.keys(store)[index] || null,
   };
 })();
+Object.defineProperty(globalThis, 'sessionStorage', { value: sessionStorageMock });
 
-Object.defineProperty(window, 'sessionStorage', { value: sessionStorageMock });
+// Web Crypto API via Node
+const { webcrypto } = await import('crypto');
+if (!globalThis.crypto?.subtle) {
+  Object.defineProperty(globalThis, 'crypto', { value: webcrypto });
+}
 
-// Mock fetch
-global.fetch = vi.fn(() =>
-  Promise.resolve({
-    ok: true,
-    json: () => Promise.resolve([]),
-  })
-);
+// navigator.userAgent
+Object.defineProperty(navigator, 'userAgent', { value: 'test-agent', configurable: true });
 
-// Mock navigator.onLine
-Object.defineProperty(navigator, 'onLine', { value: true, writable: true });
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+});

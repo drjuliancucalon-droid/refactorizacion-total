@@ -1,47 +1,37 @@
-// ═══════════════════════════════════════════════════════════════
-// SISO OcupaSalud — SelectGroup Component
-// FASE 4 — ETAPA O: Extraído de App.jsx L9472
-// ═══════════════════════════════════════════════════════════════
-
 import React from 'react';
+import { ChevronDown } from 'lucide-react';
 
-/**
- * Grupo select con label y opciones.
- * @param {Object} props
- * @param {string} props.label
- * @param {string} props.name
- * @param {string} props.value
- * @param {Function} props.onChange
- * @param {Array} props.options - [{value, label}]
- * @param {boolean} props.required
- * @param {string} props.error
- * @param {string} props.placeholder - Opción por defecto
- * @param {boolean} props.disabled
- */
 export const SelectGroup = ({
-  label, name, value, onChange, options = [],
-  required = false, error = '', placeholder = 'Seleccione...',
-  disabled = false, className = '', ...rest
+  label,
+  name,
+  value,
+  onChange,
+  options,
+  required = false,
+  width = "w-full",
+  disabled = false,
 }) => (
-  <div className={`mb-3 ${className}`}>
-    {label && (
-      <label htmlFor={name} className="block text-sm font-medium text-gray-700 mb-1">
-        {label}{required && <span className="text-red-500 ml-1">*</span>}
-      </label>
-    )}
-    <select
-      id={name} name={name} value={value || ''} onChange={onChange}
-      required={required} disabled={disabled}
-      className={`w-full px-3 py-2 border rounded-lg text-sm focus:ring-1 focus:ring-blue-500 ${
-        error ? 'border-red-500 bg-red-50' : 'border-gray-300'
-      } ${disabled ? 'bg-gray-100' : ''}`}
-      {...rest}
-    >
-      <option value="">{placeholder}</option>
-      {options.map((opt, i) => (
-        <option key={i} value={opt.value}>{opt.label}</option>
-      ))}
-    </select>
-    {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
+  <div className={`mb-2 ${width} px-1.5 print:mb-1`}>
+    <label className="block text-[10px] font-bold text-gray-600 mb-0.5 uppercase truncate">
+      {label}
+      {required && <span className="text-red-500 no-print"> *</span>}
+    </label>
+    <div className="relative">
+      <select
+        name={name}
+        value={value || ""}
+        onChange={onChange}
+        disabled={disabled}
+        className={`w-full p-1.5 border border-gray-200 rounded focus:ring-2 focus:ring-emerald-400 outline-none text-xs bg-white appearance-none ${
+          disabled ? "bg-gray-50 cursor-not-allowed" : ""
+        } print:text-[9px] print:p-0 print:border-none`}
+      >
+        <option value="">Seleccione...</option>
+        {options.map((o) => (
+          <option key={o} value={o}>{o}</option>
+        ))}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-2 top-2 h-3 w-3 text-gray-400 no-print" />
+    </div>
   </div>
 );

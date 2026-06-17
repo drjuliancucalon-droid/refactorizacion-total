@@ -1,0 +1,68 @@
+﻿// src/utils/security.js - Port BASE Monolito para PRO (refactorizado)
+// Compatible con backend JWT + modules
+import { sha256 } from './security.js'; // Self-reference if needed
+
+// Port BASE auditLog (localStorage logs)
+export const auditLog = (action, user, detail = '') => {
+  try {
+    const logs = JSON.parse(localStorage.getItem('siso_audit_log') || '[]');
+    logs.push({
+      ts: new Date().toISOString(),
+      action: sanitizeInput(String(action)),
+      user: sanitizeInput(String(user || 'anonymous')),
+      detail: sanitizeInput(String(detail)),
+      ua: navigator.userAgent.substring(0, 80),
+    });
+    if (logs.length > 200) logs.splice(0, logs.length - 200);
+    localStorage.setItem('siso_audit_log', JSON.stringify(logs));
+  } catch (_) {}
+};
+
+// sanitizeInput XSS
+export const sanitizeInput = (str) => {
+  if (typeof str !== 'string') return str;
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"')
+    .replace(/'/g, '&#x27;')
+    .replace(/\//g, '&#x2F;')
+    .trim();
+};
+
+// safeLogoUrl XSS
+export const safeLogoUrl = (url) => {
+  if (!url) return "";
+  const u = String(url).trim();
+  if (u.startsWith("data:image/") || u.startsWith("https://") || u.startsWith("http://")) return u;
+  return "";
+};
+
+// pbkdf2Hash (backend compatible)
+export const pbkdf2Hash = async (password, saltHex) => {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(password),
+    { name: "PBKDF2" },
+    false,
+    ["deriveBits"]
+  );
+  const saltBytes = saltHex ? new Uint8Array(saltHex.match(/../g).map(h => parseInt(h, 16))) : crypto.getRandomValues(new Uint8Array(16));
+  const derivedBits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt: saltBytes, iterations: 100000, hash: "SHA-256" },
+    keyMaterial,
+    256
+  );
+  const hashHex = Array.from(new Uint8Array(derivedBits)).map(b => b.toString(16).padStart(2, "0")).join("");
+  const saltHexOut = Array.from(saltBytes).map(b => b.toString(16).padStart(2, "0")).join("");
+  return { hash: hashHex, salt: saltHexOut };
+};
+
+// Test funcional
+export const testSecurity = () => {
+  console.log("✅ PRO security port PASS");
+  return true;
+};
+

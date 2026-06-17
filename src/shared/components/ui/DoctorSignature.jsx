@@ -1,30 +1,43 @@
-// ═══════════════════════════════════════════════════════════════
-// SISO OcupaSalud — DoctorSignature Component
-// FASE 4 — ETAPA O: Extraído de App.jsx L9345
-// ═══════════════════════════════════════════════════════════════
-
 import React from 'react';
+import { DEFAULT_DOCTOR_DATA } from '../../data/catalogs.js';
 
 export const DoctorSignature = ({ signature, data, showData = true }) => {
-  if (!signature && !data) return null;
+  const doc = data || DEFAULT_DOCTOR_DATA;
   return (
-    <div className="border-t border-gray-200 pt-4 mt-6">
-      <div className="flex items-start gap-4">
-        {signature && (
-          <div className="text-center">
-            <img src={signature} alt="Firma" className="h-16 mx-auto" />
-            <div className="w-48 border-t border-gray-400 mt-1 mx-auto"></div>
-          </div>
-        )}
-        {showData && data && (
-          <div className="text-sm text-gray-600">
-            <p className="font-semibold">{data.nombre || 'Dr(a).'}</p>
-            <p>{data.especialidad || 'Médico Ocupacional'}</p>
-            <p>{data.licencia ? `Lic. ${data.licencia}` : ''}</p>
-            <p>{data.documento || ''}</p>
+    <div className="flex flex-col items-center justify-center w-full">
+      <div className="h-16 w-52 flex items-center justify-center mb-0.5">
+        {signature ? (
+          <img src={signature} alt="Firma" className="max-h-full max-w-full object-contain drop-shadow-sm" />
+        ) : (
+          <div className="h-14 w-full border-b-2 border-dashed border-gray-400 flex items-end justify-center pb-1">
+            <span className="text-[9px] text-gray-300 italic">Firma</span>
           </div>
         )}
       </div>
+      {showData && (
+        <div className="text-center border-t-2 border-gray-900 pt-1 w-full">
+          <p className="font-black text-[10px] uppercase tracking-tight text-gray-900 leading-tight">
+            {doc.nombre || "Nombre del Profesional"}
+          </p>
+          <p className="text-[9px] text-gray-700 font-semibold leading-tight">
+            {doc.titulo || "Especialista SST"}
+          </p>
+          <p className="text-[9px] text-gray-600 leading-tight">
+            C.C. {doc.cedula || "--"}
+          </p>
+          <p className="text-[9px] font-black text-emerald-700 leading-tight">
+            RM: {doc.licencia || "--"}
+          </p>
+          {doc.celular && (
+            <p className="text-[9px] text-gray-500 leading-tight">Tel: {doc.celular}</p>
+          )}
+          {doc.ciudad && (
+            <p className="text-[9px] text-gray-500 leading-tight">{doc.ciudad}</p>
+          )}
+        </div>
+      )}
     </div>
   );
 };
+
+export const DoctorSignatureMemo = React.memo(DoctorSignature);

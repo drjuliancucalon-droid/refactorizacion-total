@@ -1,24 +1,13 @@
-// ═══════════════════════════════════════════════════════════════
-// SISO OcupaSalud — SectionTitle Component
-// FASE 4 — ETAPA O: Extraído de App.jsx L9530
-// ═══════════════════════════════════════════════════════════════
-
 import React from 'react';
 
-export const SectionTitle = ({ title, icon: Icon, color = 'blue' }) => {
-  const colorMap = {
-    blue: 'text-blue-700 border-blue-200 bg-blue-50',
-    green: 'text-green-700 border-green-200 bg-green-50',
-    red: 'text-red-700 border-red-200 bg-red-50',
-    purple: 'text-purple-700 border-purple-200 bg-purple-50',
-    yellow: 'text-yellow-700 border-yellow-200 bg-yellow-50',
-    gray: 'text-gray-700 border-gray-200 bg-gray-50',
-  };
-  const cls = colorMap[color] || colorMap.blue;
+export const SectionTitle = ({ title, icon: Icon, color }) => {
+  const c = color || "emerald";
   return (
-    <div className={`flex items-center gap-2 px-4 py-2 rounded-lg border mb-4 ${cls}`}>
-      {Icon && <Icon size={18} />}
-      <h3 className="text-sm font-bold">{title}</h3>
+    <div className="print-break-avoid" style={{ pageBreakInside: "avoid", pageBreakAfter: "avoid" }}>
+      <div className={`w-full border-b border-${c}-400 mb-2 mt-3 pb-0.5 flex items-center bg-${c}-50 p-1.5 rounded-t print:bg-transparent print:border-gray-400 print:mt-2 print:mb-1 print:p-0`}>
+        <Icon className={`mr-2 w-4 h-4 text-${c}-600 print:hidden`} />
+        <h3 className={`text-xs font-bold uppercase tracking-wide text-${c}-800 print:text-black`}>{title}</h3>
+      </div>
     </div>
   );
 };
