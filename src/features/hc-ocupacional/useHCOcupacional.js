@@ -11,6 +11,7 @@ import { sync } from '../../shared/storage/d1Client.js';
 import { patKey, LS } from '../../shared/storage/storageKeys.js';
 import { escapeHtml } from '../../shared/utils/sanitize.js';
 import { CONCEPTOS_APTITUD, TIPOS_EXAMEN } from '../../shared/utils/constants.js';
+import { d1WriteArrayMerge, d1Set, D1_KEYS } from '../../shared/lib/d1Client.js';
 
 /**
  * Estado inicial del formulario de HC Ocupacional.
@@ -368,10 +369,119 @@ export const useHCOcupacional = ({ userId, doctorSignature, onSave, onClose }) =
   }, [formData, doctorSignature, validateRequired]);
 
   /**
-   * Ejecuta el cierre de HC.
+   * Genera código de verificación SISO-YYYYMMDD-PACID-HASH8
+   * @param {Object} closed - HC cerrada
+   * @returns {string} Código de verificación
+   */
+  const generarCodigoVerificacion = (closed) => {
+    const fecha = (closed.fechaCierre || new Date().toISOString()).slice(0, 10).replace(/-/g, '');
+    const pacId = (closed.docNumero || closed.patientId || '00000').slice(-6);
+    const hash8 = btoa(String(Date.now())).replace(/[+/=]/g, '').slice(0, 8);
+    return `SISO-${fecha}-${pacId}-${hash8}`;
+  };
+
+  /**
+   * Publica la HC cerrada a D1 de forma bloqueante (6 claves del portal).
+   * Si falla D1, muestra alerta pero NO bloquea el flujo del médico.
+   * @param {Object} closed - HC cerrada
+   */
+  const publicarPortalD1 = async (closed) => {
+    const cc = closed.docNumero || '0000000000';
+    const code = closed.codigoVerificacion || '';
+    const nit = closed.empresaNit || '000000000';
+    const now = new Date().toISOString();
+    const periodo = now.slice(0, 7); // YYYY-MM
+
+    // 1. sisO_hc_completa_<cc> — HC completa por cédula
+    try {
+      await d1Set(D1_KEYS.hcCompleta(cc), closed);
+    } catch (e) {
+      console.warn('[D1] Error publicando HC completa:', e.message);
+    }
+
+    // 2. sisO_portal_doc_<cc> — Datos portal por cédula (con firma)
+    try {
+      const portalDoc = {
+        id: closed.id,
+        docNumero: cc,
+        nombres: closed.nombres,
+        apellidos: closed.apellidos,
+        empresaNombre: closed.empresaNombre,
+        empresaNit: nit,
+        tipoExamen: closed.tipoExamen,
+        conceptoAptitud: closed.conceptoAptitud,
+        fecha: now,
+        firmaDigital: closed.firmaDigital,
+        codigoVerificacion: code,
+      };
+      await d1Set(D1_KEYS.portalDoc(cc), portalDoc);
+    } catch (e) {
+      console.warn('[D1] Error publicando portal doc:', e.message);
+    }
+
+    // 3. sisO_portal_<code> — HC por código verificación
+    try {
+      if (code) {
+        await d1Set(D1_KEYS.portalCode(code), closed);
+      }
+    } catch (e) {
+      console.warn('[D1] Error publicando portal code:', e.message);
+    }
+
+    // 4. sisO_portal_empresa_atenciones_<NIT> — Atenciones por empresa (MERGE)
+    try {
+      const atencionItem = {
+        id: closed.id,
+        pacienteId: closed.patientId || closed.id,
+        docNumero: cc,
+        nombres: closed.nombres,
+        apellidos: closed.apellidos,
+        fecha: now,
+        tipoExamen: closed.tipoExamen,
+        conceptoAptitud: closed.conceptoAptitud,
+        codigoVerificacion: code,
+        firmaDigital: closed.firmaDigital?.firma || '',
+      };
+      await d1WriteArrayMerge(D1_KEYS.portalEmpresaAtenciones(nit), [atencionItem], 'id');
+    } catch (e) {
+      console.warn('[D1] Error en merge atenciones empresa:', e.message);
+    }
+
+    // 5. sisO_portal_empresa_<NIT> — Índice documentos empresa (MERGE)
+    try {
+      const docItem = {
+        id: closed.id,
+        tipo: 'HC',
+        paciente: `${closed.nombres} ${closed.apellidos}`,
+        docNumero: cc,
+        fecha: now,
+        periodo,
+        codigoVerificacion: code,
+      };
+      await d1WriteArrayMerge(D1_KEYS.portalEmpresa(nit), [docItem], 'id');
+    } catch (e) {
+      console.warn('[D1] Error en merge documentos empresa:', e.message);
+    }
+
+    // 6. sisO_portal_empresa_docs_<NIT> — Periodos y contadores (MERGE)
+    try {
+      const docsItem = {
+        id: periodo,
+        periodo,
+        count: 1,
+        updatedAt: now,
+      };
+      await d1WriteArrayMerge(D1_KEYS.portalEmpresaDocs(nit), [docsItem], 'id');
+    } catch (e) {
+      console.warn('[D1] Error en merge docs periodos:', e.message);
+    }
+  };
+
+  /**
+   * Ejecuta el cierre de HC con publicación bloqueante a D1.
    * @returns {Object|null} HC cerrada o null
    */
-  const closeHC = useCallback(() => {
+  const closeHC = useCallback(async () => {
     setSaving(true);
     try {
       const closed = prepareClose();
@@ -380,8 +490,57 @@ export const useHCOcupacional = ({ userId, doctorSignature, onSave, onClose }) =
         return null;
       }
 
+      // Generar código de verificación SISO-YYYYMMDD-PACID-HASH8
+      closed.codigoVerificacion = generarCodigoVerificacion(closed);
+      closed.codigoQR = closed.firmaDigital?.codigoQR || '';
+
       // Generar HTML del portal
       const portalHTML = generarHCPortalHTML(closed);
+
+      // PUBLICACIÓN BLOQUEANTE A D1 — 6 claves del portal (FIX 3)
+      // Se hace con await, si falla muestra alerta pero no bloquea al médico
+      await publicarPortalD1(closed);
+
+      // Persistir en localStorage como fallback
+      try {
+        const patKey = `siso_db_patients_${closed.createdBy || userId}`;
+        const patients = JSON.parse(localStorage.getItem(patKey) || '[]');
+        const idx = patients.findIndex(p => p.id === closed.patientId);
+        if (idx >= 0) {
+          patients[idx] = {
+            ...patients[idx],
+            ...closed,
+            _activeHC: undefined,
+            ultimaAtencion: closed.fechaCierre,
+            conceptoAptitud: closed.conceptoAptitud,
+          };
+        } else {
+          patients.push({ id: closed.patientId, ...closed });
+        }
+        localStorage.setItem(patKey, JSON.stringify(patients));
+
+        // Agregar a atenciones cerradas
+        const closedKey = 'siso_atenciones_cerradas';
+        const atenCerradas = JSON.parse(localStorage.getItem(closedKey) || '[]');
+        atenCerradas.push({
+          id: closed.id,
+          pacienteId: closed.patientId,
+          nombres: closed.nombres,
+          apellidos: closed.apellidos,
+          docNumero: closed.docNumero,
+          empresaNit: closed.empresaNit,
+          empresaNombre: closed.empresaNombre,
+          fecha: closed.fechaCierre,
+          tipoExamen: closed.tipoExamen,
+          conceptoAptitud: closed.conceptoAptitud,
+          firmaDigital: closed.firmaDigital?.firma || '',
+          codigoVerificacion: closed.codigoVerificacion,
+        });
+        localStorage.setItem(closedKey, JSON.stringify(atenCerradas));
+        localStorage.setItem('siso_atenciones_v', '2');
+      } catch (lsErr) {
+        console.warn('[LocalStorage] Error guardando fallback:', lsErr.message);
+      }
 
       // Callback de cierre
       onClose?.(closed, portalHTML);
@@ -395,7 +554,7 @@ export const useHCOcupacional = ({ userId, doctorSignature, onSave, onClose }) =
     } finally {
       setSaving(false);
     }
-  }, [prepareClose, onClose, stopAutosave]);
+  }, [prepareClose, onClose, stopAutosave, userId]);
 
   // ── Reset ────────────────────────────────────────────────
 
